@@ -1215,7 +1215,7 @@ export const API = {
                                 rbx.fromBuffer(buffer)
                             } catch (error) {
                                 warn(true, error, buffer)
-                                resolve(new Response(undefined, {status: 500}))
+                                resolve(new Response(undefined, {status: 555}))
                                 return
                             }
                             if (FLAGS.ENABLE_API_CACHE && FLAGS.ENABLE_API_RBX_CACHE) {

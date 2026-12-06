@@ -825,6 +825,10 @@ export class MeshDesc extends DisposableDesc {
                     //this.size = this.size.multiply(new Vector3(0.8, 0.8, 0.8))
                     break
                 } //TODO: add the rest of the mesh types
+                case MeshType.Wedge: {
+                    this.shape = "wedge"
+                    break
+                }
                 default: {
                     warn(false, `MeshType ${specialMesh.Property("MeshType")} is not supported`)
                     break

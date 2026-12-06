@@ -104,7 +104,14 @@ export class ObjectDesc extends RenderDesc {
 
                     const specialMesh = part.FindFirstChildOfClass("SpecialMesh")
                     if (specialMesh) {
-                        this.size = specialMesh.Property("Scale") as Vector3
+                        const specialMeshScale = specialMesh.Property("Scale") as Vector3
+
+                        if (specialMesh.Prop("MeshType") === MeshType.FileMesh) {
+                            this.size = specialMeshScale
+                        } else {
+                            this.size = this.size.multiply(specialMeshScale)
+                        }
+
                         if (specialMesh.HasProperty("Offset")) {
                             this.cframe = this.cframe.multiply(new CFrame(...(specialMesh.Prop("Offset") as Vector3).toVec3()))
                         }

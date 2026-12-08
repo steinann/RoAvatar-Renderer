@@ -1059,7 +1059,11 @@ export class MaterialDesc extends DisposableDesc {
         const decals = child.GetChildren()
         for (const decal of decals) {
             if (decal.className === "Decal" && (!needsWrapTextureTranfer || decal.FindFirstChildOfClass("WrapTextureTransfer"))) {
-                const decalTexture = decal.Property("Texture") as string
+                let decalTexture = decal.Property("Texture") as string | Content
+                if (decalTexture instanceof Content) {
+                    decalTexture = decalTexture.uri ?? ""
+                }
+
                 const metallnessMap = decal.HasProperty("MetalnessMap") ? decal.Prop("MetalnessMap") as string|Content : undefined
                 const normalMap = decal.HasProperty("NormalMap") ? decal.Prop("NormalMap") as string|Content : undefined
                 const roughnessMap = decal.HasProperty("RoughnessMap") ? decal.Prop("RoughnessMap") as string|Content : undefined

@@ -1205,19 +1205,25 @@ export class Instance {
                 {
                     if (this.className === "Decal" && name === "Texture") {
                         if (this.HasProperty("TextureContent")) {
-                            return (this.Prop("TextureContent") as Content).uri
+                            return (this.Prop("TextureContent") as Content).uri ?? ""
                         } else if (this.HasProperty("ColorMapContent")) {
-                            return (this.Prop("ColorMapContent") as Content).uri
+                            return (this.Prop("ColorMapContent") as Content).uri ?? ""
                         }
                     } else if (name.includes("Id") || name.includes("ID")) {
                         const contentVersion = name.replace("Id", "Content").replace("ID","Content")
                         if (this.HasProperty(contentVersion)) {
                             const content = this.Prop(contentVersion) as Content
-                            return content.uri
+                            return content.uri ?? ""
                         }
                         break
                     } else if (this.className === "SurfaceAppearance" && (name.endsWith("Map") || name.endsWith("Mask"))) {
-                        return (this.Prop(name + "Content") as Content).uri
+                        return (this.Prop(name + "Content") as Content).uri ?? ""
+                    } else if (this.HasProperty(name + "Content")) {
+                        const content = this.Prop(name + "Content") as Content
+                        return content.uri ?? ""
+                    } else if (this.className === "ShirtGraphic" && this.HasProperty("TextureContent")) {
+                        const content = this.Prop("TextureContent") as Content
+                        return content.uri ?? ""
                     }
                 }
         }

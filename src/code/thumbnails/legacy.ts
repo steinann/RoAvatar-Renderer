@@ -46,6 +46,7 @@ export async function generateOutfitThumbnail(auth: Authentication, outfit: Outf
 
     //load and setup outfit
     const outfitRenderer = new OutfitRenderer(auth, outfit, renderScene)
+    outfitRenderer.doSpawnEffect = false
     const outfitSuccess = await outfitRenderer.prepareForThumbnail()
     
     if (!outfitSuccess) {

@@ -16,6 +16,7 @@ import { GetWrapperForInstance, InstanceWrapper } from './instance/InstanceWrapp
 import { BrickColors } from '../avatar/constant';
 import { FLAGS } from '../misc/flags';
 import { error, log, warn } from '../misc/logger';
+import { Attributes } from './attributes';
 
 //datatype structs
 /**
@@ -1448,6 +1449,15 @@ export class Instance {
         return false
     }
 
+    GetAttribute(name: string): unknown | undefined {
+        const attributes = this.PropOrDefault("AttributesSerialize", undefined)
+        if (attributes && attributes instanceof Attributes) {
+            return attributes.map.get(name)
+        }
+
+        return undefined
+    }
+
     preRender() {
         const wrapper = GetWrapperForInstance(this)
         if (wrapper) {
@@ -1682,8 +1692,20 @@ export class RBX {
 
                         if (StringBufferProperties.includes(prop.propertyName) && !FLAGS.SEARCH_FOR_STRING) {
                             const length = chunkView.readUint32()
-                            prop.values.push(chunkView.buffer.slice(chunkView.viewOffset, chunkView.viewOffset + length))
+                            const chunkSlice = chunkView.buffer.slice(chunkView.viewOffset, chunkView.viewOffset + length)
                             chunkView.viewOffset += length
+
+                            if (prop.propertyName === "AttributesSerialize") {
+                                const attributes = new Attributes()
+                                try {
+                                    attributes.fromBuffer(chunkSlice)
+                                } catch(e) {
+                                    error(e)
+                                }
+                                prop.values.push(attributes)
+                            } else {
+                                prop.values.push(chunkSlice)
+                            }
                             //prop.values.push(chunkView.buffer)
                         } else {
                             prop.values.push(chunkView.readUtf8String())

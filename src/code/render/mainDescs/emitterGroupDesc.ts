@@ -1,15 +1,16 @@
 import * as THREE from 'three'
-import { CFrame, Color3, ColorSequence, Instance, NumberRange, NumberSequence, NumberSequenceKeypoint, Vector2, Vector3 } from "../../rblx/rbx";
+import { CFrame, Color3, ColorSequence, Content, Instance, NumberRange, NumberSequence, NumberSequenceKeypoint, Vector2, Vector3 } from "../../rblx/rbx";
 import { DisposableDesc, RenderDesc } from "./../renderDesc";
-import { mathRandom, rad, RNG, specialClamp } from '../../misc/misc';
+import { lerp, mathRandom, rad, RNG, specialClamp } from '../../misc/misc';
 import { RBXRendererScene } from './../rendererScene';
-import { NormalId, ParticleEmitterShapeInOut, ParticleFlipbookLayout, ParticleFlipbookMode, ParticleOrientation } from '../../rblx/constant';
+import { NormalId, ParticleEmitterShape, ParticleEmitterShapeInOut, ParticleEmitterShapeStyle, ParticleFlipbookLayout, ParticleFlipbookMode, ParticleOrientation } from '../../rblx/constant';
 import { basicParticle_fragmentShader, fire_fragmentShader, particle_fragmentShader, particle_fragmentShader_additiveOld, particle_vertexShader, smoke_fragmentShader, sparkles2016_fragmentShader, sparkles_fragmentShader } from './../shaders/particleShader';
 import { AttachmentWrapper } from '../../rblx/instance/Attachment';
 import { FLAGS } from '../../misc/flags';
 import type { Vec3 } from '../../mesh/mesh';
 import type { BasePartWrapper } from '../../rblx/instance/BasePart';
 import { getManagedTexture } from '../textureManager';
+import { normalize } from '../../mesh/mesh-deform';
 
 function randomBetween(min: number, max: number): number {
     return Math.random() * (max - min) + min
@@ -284,7 +285,6 @@ class EmitterDesc extends DisposableDesc {
     orientation: number = ParticleOrientation.FacingCamera
     zOffset: number = 0
     offset: Vector3 = new Vector3()
-    shapeInOut: number = 0
 
     opacity: number = 1
     lightEmission: number = 1
@@ -297,6 +297,11 @@ class EmitterDesc extends DisposableDesc {
     squash: NumberSequence = new NumberSequence([new NumberSequenceKeypoint(0,0,0)])
     transparency: NumberSequence = new NumberSequence([new NumberSequenceKeypoint(0,0,0)])
     normalizeSizeKeypointTime: boolean = true
+
+    shape: number = ParticleEmitterShape.Box
+    shapeInOut: number = ParticleEmitterShapeInOut.Outward
+    shapePartial: number = 1
+    shapeStyle: number = ParticleEmitterShapeStyle.Volume
 
     flipbookLayout: number = ParticleFlipbookLayout.None
     flipbookBlendFrames: boolean = true
@@ -312,6 +317,7 @@ class EmitterDesc extends DisposableDesc {
     alphaTexture?: string
     texture?: string
     shader: number = 0
+    dirty: boolean = false //forces regeneration
 
     //results
     instanceOpacityBuffer?: THREE.InstancedBufferAttribute
@@ -340,7 +346,8 @@ class EmitterDesc extends DisposableDesc {
                 this.alphaTexture === newDesc.alphaTexture &&
                 this.colorTexture === newDesc.colorTexture &&
                 this.rate === newDesc.rate &&
-                this.shader === newDesc.shader
+                this.shader === newDesc.shader ||
+                this.dirty || newDesc.dirty
     }
 
     isSame(newDesc: EmitterDesc) {
@@ -358,7 +365,10 @@ class EmitterDesc extends DisposableDesc {
                 this.orientation === newDesc.orientation &&
                 this.zOffset === newDesc.zOffset &&
                 this.offset.isSame(newDesc.offset) &&
+                this.shape === newDesc.shape &&
                 this.shapeInOut === newDesc.shapeInOut &&
+                this.shapePartial === newDesc.shapePartial &&
+                this.shapeStyle === newDesc.shapeStyle &&
                 this.opacity === newDesc.opacity &&
                 this.lightEmission === newDesc.lightEmission &&
                 this.lightInfluence === newDesc.lightInfluence &&
@@ -397,7 +407,11 @@ class EmitterDesc extends DisposableDesc {
         this.orientation = other.orientation
         this.zOffset = other.zOffset
         this.offset = other.offset.clone()
+
+        this.shape = other.shape
         this.shapeInOut = other.shapeInOut
+        this.shapePartial = other.shapePartial
+        this.shapeStyle = other.shapeStyle
 
         this.opacity = other.opacity
         this.lightEmission = other.lightEmission
@@ -446,6 +460,132 @@ class EmitterDesc extends DisposableDesc {
         }
 
         return [flipbookSizeX, flipbookSizeY]
+    }
+
+    getRandomLocalPos(groupDesc: EmitterGroupDesc): Vector3 {
+        const totalSize = groupDesc.higherBound.minus(groupDesc.lowerBound)
+
+        switch (this.shape) {
+            case ParticleEmitterShape.Sphere:
+                {
+                    const rawScale = this.shapeStyle === ParticleEmitterShapeStyle.Surface ? 1 : Math.random()
+
+                    let y = (1 - Math.random()*this.shapePartial) * 2 - 1
+
+                    const angle = Math.random() * 2 * Math.PI
+                    const r = Math.sqrt(Math.max(0, 1 - y * y))
+                    
+                    let x = r * Math.cos(angle)
+                    let z = r * Math.sin(angle);
+
+                    [x,y,z] = normalize([x,y,z])
+
+                    x *= Math.max(rawScale * totalSize.X/2, 0.001)
+                    y *= Math.max(rawScale * totalSize.Y/2, 0.001)
+                    z *= Math.max(rawScale * totalSize.Z/2, 0.001)
+
+                    const rotated = new THREE.Vector3(x,y,z).applyQuaternion(groupDesc.getNormalQuaternionForVelocity())
+
+                    return new Vector3(...rotated.toArray())
+                }
+            case ParticleEmitterShape.Disc:
+                {
+                    const angle = Math.random() * 2 * Math.PI
+
+                    const maxInner = 1 - this.shapePartial
+                    const innerX = maxInner + Math.random()*this.shapePartial
+                    const innerZ = maxInner + Math.random()*this.shapePartial
+
+                    const x = Math.sin(angle) * totalSize.X/2 * innerX
+                    const y = this.shapeStyle === ParticleEmitterShapeStyle.Surface ? totalSize.Y + groupDesc.lowerBound.Y : Math.random() * totalSize.Y + groupDesc.lowerBound.Y
+                    const z = Math.cos(angle) * totalSize.Z/2 * innerZ
+
+                    const rotated = new THREE.Vector3(x,y,z).applyQuaternion(groupDesc.getNormalQuaternionForVelocity())
+
+                    return new Vector3(...rotated.toArray())
+                }
+            case ParticleEmitterShape.Cylinder:
+                {
+                    const xAlpha = Math.random()
+                    const x = xAlpha * totalSize.X + groupDesc.lowerBound.X
+
+                    const rawScale = this.shapeStyle === ParticleEmitterShapeStyle.Surface ? 1 : Math.random()
+                    const scale = lerp(rawScale, rawScale * this.shapePartial, xAlpha)
+
+                    const angle = Math.random() * 2 * Math.PI
+
+                    const y = Math.sin(angle) * Math.max(totalSize.Y/2 * scale, 0.001)
+                    const z = Math.cos(angle) * Math.max(totalSize.Z/2 * scale, 0.001)
+
+                    const rotated = new THREE.Vector3(x,y,z).applyQuaternion(groupDesc.getNormalQuaternionForVelocity())
+
+                    return new Vector3(...rotated.toArray())
+                }
+            case ParticleEmitterShape.Box:
+            default:
+                {
+                    const x = Math.random() * totalSize.X + groupDesc.lowerBound.X
+                    const y = this.shapeStyle === ParticleEmitterShapeStyle.Surface ? totalSize.Y + groupDesc.lowerBound.Y : Math.random() * totalSize.Y + groupDesc.lowerBound.Y
+                    const z = Math.random() * totalSize.Z + groupDesc.lowerBound.Z
+
+                    const rotated = new THREE.Vector3(x,y,z).applyQuaternion(groupDesc.getNormalQuaternionForVelocity())
+
+                    return new Vector3(...rotated.toArray())
+                }
+        }
+    }
+
+    getRandomWorldPos(groupDesc: EmitterGroupDesc): Vector3 {
+        const randomWorldPos = groupDesc.toWorldSpace(this.getRandomLocalPos(groupDesc))
+        
+        return randomWorldPos
+    }
+
+    getRandomLocalVelocity(groupDesc: EmitterGroupDesc, localPos: Vector3): THREE.Vector3 {
+        const speed = randomBetween(this.speed.Min, this.speed.Max)
+
+        const spreadX = rad((Math.random() - 0.5) * 2 * Math.abs(this.spreadAngle.X))
+        const spreadY = rad((Math.random() - 0.5) * 2 * Math.abs(this.spreadAngle.Y))
+        const spread = new Vector2(spreadX, spreadY)
+
+        let velocityMultiplierScalar = 1
+        if (this.shapeInOut === ParticleEmitterShapeInOut.Inward) {
+            velocityMultiplierScalar = -1
+        } else if (this.shapeInOut === ParticleEmitterShapeInOut.InAndOut) {
+            velocityMultiplierScalar = Math.random() > 0.5 ? 1 : -1
+        }
+
+        const velocityMultiplier = new THREE.Vector3(velocityMultiplierScalar,velocityMultiplierScalar,velocityMultiplierScalar)
+
+        let velocityFront = new THREE.Vector3(...velocityFromSpread(speed, spread).toVec3())
+
+        if (this.shape === ParticleEmitterShape.Cylinder) {
+            let normal = localPos.clone()
+            if (normal.magnitude() === 0) {
+                normal.Y = 1
+            }
+            normal.X = 0
+            normal = normal.normalize()
+
+            const quatForNormal = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1), new THREE.Vector3(...normal.toVec3()))
+            velocityFront.applyQuaternion(quatForNormal)
+        } else if (this.shape === ParticleEmitterShape.Sphere) {
+            let normal = localPos.clone()
+            if (normal.magnitude() === 0) {
+                normal.Y = 1
+            }
+            normal = normal.normalize()
+
+            const quatForNormal = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1), new THREE.Vector3(...normal.toVec3()))
+            velocityFront.applyQuaternion(quatForNormal)
+        }
+
+        velocityFront = velocityFront.applyQuaternion(groupDesc.getNormalQuaternionForVelocity(new THREE.Vector3(0,0,-1)))
+
+        const velocityOriginal = velocityFront.multiply(velocityMultiplier)
+        const velocityLocal = velocityOriginal
+
+        return velocityLocal
     }
 
     async compileResult(): Promise<THREE.Mesh | Response | undefined> {
@@ -556,32 +696,22 @@ class EmitterDesc extends DisposableDesc {
     }
 
     emit(groupDesc: EmitterGroupDesc, force: boolean = false) {
-        if (this.particles.length >= this.maxCount || (groupDesc.enabled === false && !force)) {
+        if (groupDesc.enabled === false && !force) {
             return
         }
 
-        const speed = randomBetween(this.speed.Min, this.speed.Max)
-        const spreadX = rad((Math.random() - 0.5) * 2 * Math.abs(this.spreadAngle.X))
-        const spreadY = rad((Math.random() - 0.5) * 2 * Math.abs(this.spreadAngle.Y))
-        const spread = new Vector2(spreadX, spreadY)
-
-        let velocityMultiplierScalar = 1
-        if (this.shapeInOut === ParticleEmitterShapeInOut.Inward) {
-            velocityMultiplierScalar = -1
-        } else if (this.shapeInOut === ParticleEmitterShapeInOut.InAndOut) {
-            velocityMultiplierScalar = Math.random() > 0.5 ? 1 : -1
+        if (this.particles.length >= this.maxCount && force) {
+            this.dirty = true //force regeneration so all particles fit
         }
-        const velocityMultiplier = new THREE.Vector3(velocityMultiplierScalar,velocityMultiplierScalar,velocityMultiplierScalar)
 
-        const velocityFront = velocityFromSpread(speed, spread)
-        const velocityOriginal = new THREE.Vector3(...velocityFront.toVec3()).multiply(velocityMultiplier)
-        const velocityLocal = velocityOriginal.applyQuaternion(groupDesc.getNormalQuaternionForVelocity())
+        let localPos = this.getRandomLocalPos(groupDesc)
+
+        const velocityLocal = this.getRandomLocalVelocity(groupDesc, localPos)
         
+        localPos = localPos.add(this.offset)
+
         const worldVelocity = velocityLocal.applyQuaternion(new THREE.Quaternion().setFromRotationMatrix(groupDesc.cframe.getTHREEMatrix()))
         const worldVelocityRoblox = new Vector3(...worldVelocity.toArray()).add(groupDesc.parentVelocity)
-
-        let localPos = groupDesc.getRandomLocalPos()
-        localPos = localPos.add(this.offset)
 
         const worldPos = groupDesc.toWorldSpace(localPos)
 
@@ -752,16 +882,6 @@ export class EmitterGroupDesc extends RenderDesc {
     emitterDescs: EmitterDesc[] = []
 
     //special for emitter group
-    getRandomLocalPos(): Vector3 {
-        const totalSize = this.higherBound.minus(this.lowerBound)
-
-        const x = Math.random() * totalSize.X + this.lowerBound.X
-        const y = Math.random() * totalSize.Y + this.lowerBound.Y
-        const z = Math.random() * totalSize.Z + this.lowerBound.Z
-
-        return new Vector3(x,y,z)
-    }
-
     toWorldSpace(vec: Vector3): Vector3 {
         const vecAsCF = new CFrame(...vec.toVec3())
 
@@ -770,38 +890,32 @@ export class EmitterGroupDesc extends RenderDesc {
         return worldSpace
     }
 
-    getRandomWorldPos(): Vector3 {
-        const randomWorldPos = this.toWorldSpace(this.getRandomLocalPos())
-        
-        return randomWorldPos
-    }
-
-    getNormalQuaternionForVelocity() {
+    getNormalQuaternionForVelocity(initialVector = new THREE.Vector3(0,1,0)) {
         switch (this.emitterDir) {
             case NormalId.Right:
                 {
-                    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1), new THREE.Vector3(1,0,0))
+                    return new THREE.Quaternion().setFromUnitVectors(initialVector, new THREE.Vector3(1,0,0))
                 }
             case NormalId.Top:
                 {
-                    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1), new THREE.Vector3(0,1,0))
+                    return new THREE.Quaternion().setFromUnitVectors(initialVector, new THREE.Vector3(0,1,0))
                 }
             case NormalId.Back:
                 {
-                    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1), new THREE.Vector3(0,0,1))
+                    return new THREE.Quaternion().setFromUnitVectors(initialVector, new THREE.Vector3(0,0,1))
                 }
             case NormalId.Left:
                 {
-                    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1), new THREE.Vector3(-1,0,0))
+                    return new THREE.Quaternion().setFromUnitVectors(initialVector, new THREE.Vector3(-1,0,0))
                 }
             case NormalId.Bottom:
                 {
-                    return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,-1), new THREE.Vector3(0,-1,0))
+                    return new THREE.Quaternion().setFromUnitVectors(initialVector, new THREE.Vector3(0,-1,0))
                 }
             case NormalId.Front:
             default:
                 {
-                    return new THREE.Quaternion()
+                    return new THREE.Quaternion().setFromUnitVectors(initialVector, new THREE.Vector3(0,0,-1))
                 }
         }
     }
@@ -854,6 +968,7 @@ export class EmitterGroupDesc extends RenderDesc {
             for (let i = 0; i < this.emitterDescs.length; i++) {
                 this.emitterDescs[i].particles = other.emitterDescs[i].particles
                 this.emitterDescs[i].initialParticleCount = this.emitterDescs[i].particles.length
+                console.log(this.emitterDescs[i].maxCount, this.emitterDescs[i].initialParticleCount)
             }
         }
     }
@@ -920,7 +1035,10 @@ export class EmitterGroupDesc extends RenderDesc {
         if (child.HasProperty("Rate")) emitterDesc.rate = child.Prop("Rate") as number
         if (child.HasProperty("SpreadAngle")) emitterDesc.spreadAngle = child.Prop("SpreadAngle") as Vector2
 
+        emitterDesc.shape = child.PropOrDefault("Shape", emitterDesc.shape) as number
         if (child.HasProperty("ShapeInOut")) emitterDesc.shapeInOut = child.Prop("ShapeInOut") as number
+        emitterDesc.shapePartial = child.PropOrDefault("ShapePartial", emitterDesc.shapePartial) as number
+        emitterDesc.shapeStyle = child.PropOrDefault("ShapeStyle", emitterDesc.shapeStyle) as number
 
         if (child.HasProperty("Speed")) emitterDesc.speed = child.Prop("Speed") as NumberRange
         if (child.HasProperty("Rotation")) emitterDesc.rotation = child.Prop("Rotation") as NumberRange
@@ -933,6 +1051,12 @@ export class EmitterGroupDesc extends RenderDesc {
         if (child.HasProperty("Squash")) emitterDesc.squash = child.Prop("Squash") as NumberSequence
         if (child.HasProperty("Color")) emitterDesc.color = child.Prop("Color") as ColorSequence
         if (child.HasProperty("Texture")) emitterDesc.texture = child.Prop("Texture") as string
+        if (child.HasProperty("TextureContent")) {
+            const content = child.Prop("TextureContent") as Content
+            if (content.uri) {
+                emitterDesc.texture = content.uri
+            }
+        }
         if (child.HasProperty("Transparency")) emitterDesc.transparency = child.Prop("Transparency") as NumberSequence
         emitterDesc.lightEmission = specialClamp(child.PropOrDefault("LightEmission", emitterDesc.lightEmission) as number, 0, 1)
         emitterDesc.blending = emitterDesc.lightEmission === 0 ? EmitterBlendType.Normal : EmitterBlendType.PremultipliedAdditive

@@ -16,6 +16,7 @@ import type { Vec3 } from '../mesh/mesh';
 import { minus, multiply, normalize } from '../mesh/mesh-deform';
 import type { BasePartWrapper } from '../rblx/instance/BasePart';
 import type { RBXRendererScene } from './rendererScene';
+import { PlaySpawnEffect } from '../misc/spawn-effect';
 
 export type OutfitRendererErrorType = "rig" | "humanoidDescription"
 
@@ -63,6 +64,8 @@ export class OutfitRenderer {
     doCameraUpdate: boolean = false /**Does camera update every frame */
     doAddInstance: boolean = true /**If outfitRenderer should call RBXRenderer.addInstance(), setting this to false will make OutfitRenderer return success early */
     doMoveLoose: boolean = true /**If outfitRenderer should call this.moveLoose() when certain animations are playing */
+    doSpawnEffect: boolean = true /**If outfitRenderer should calls PlaySpawnEffect(rig) when a new spawn effect is equipped */
+    hasPlayedSpawnEffect: boolean = false
     affectsLinearVelocity: boolean = true /**If outfitRenderer should set the AssemblyLinearVelocity every animateOnce */
     forceAnimationLoop: boolean = true /**If future loaded animations should be set to loop */
 
@@ -217,8 +220,22 @@ export class OutfitRenderer {
                 //get humanoid
                 const humanoid = this.currentRig.FindFirstChildOfClass("Humanoid")
                 if (humanoid) {
+                    //compare humanoiddescriptions to check what changed
+                    const originalDescription = humanoid.FindFirstChildOfClass("HumanoidDescription")
+                    if (originalDescription) {
+                        const originalDescriptionW = originalDescription.w as HumanoidDescriptionWrapper
+                        const [diffs] = hrpWrapper.compare(originalDescriptionW)
+
+                        if (diffs.includes("spawnEffect")) {
+                            this.hasPlayedSpawnEffect = false
+                        }
+                    } else {
+                        this.hasPlayedSpawnEffect = false
+                    }
+
                     //apply description
                     hrpWrapper.applyDescription(humanoid).then((result) => {
+                        //play queued animation
                         if (this._queuedMainAnimation) {
                             this.setMainAnimation(this._queuedMainAnimation)
                             this._queuedMainAnimation = undefined
@@ -470,6 +487,12 @@ export class OutfitRenderer {
         ) {
                 this.onRenderSuccess.Fire()
                 this.hasFiredFullyRendered = true
+
+                if (!this.hasPlayedSpawnEffect && this.doSpawnEffect) {
+                    this.hasPlayedSpawnEffect = true
+
+                    PlaySpawnEffect(this.currentRig)
+                }
             }
         }
 

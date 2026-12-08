@@ -15,7 +15,7 @@ import { InstanceWrapper } from "./InstanceWrapper";
 import { MakeupDescriptionWrapper } from "./MakeupDescription";
 
 type ClothingDiffType = "Shirt" | "Pants" | "GraphicTShirt"
-type HumanoidDescriptionDiff = "scale" | "bodyColor" | "animation" | "bodyPart" | "clothing" | "face" | "accessory" | "makeup" | "gear" | "staticFacialAnimation"
+type HumanoidDescriptionDiff = "scale" | "bodyColor" | "animation" | "bodyPart" | "clothing" | "face" | "accessory" | "makeup" | "gear" | "staticFacialAnimation" | "spawnEffect"
 
 function isSameAccessoryDesc(desc0: Instance, desc1: Instance) {
     return hasSameVal(desc0, desc1, "AssetId") &&
@@ -99,6 +99,7 @@ export class HumanoidDescriptionWrapper extends InstanceWrapper {
         "Face",
         "_Gear",
         "_IsDynamicHead",
+        "_SpawnEffect",
     ]
 
     cancelApply: boolean = false //apply changes to original description to reflect progress, this way we dont have to mark the entire old one dirty if we cancel OR combine comparison of both humanoid descriptions?
@@ -139,6 +140,7 @@ export class HumanoidDescriptionWrapper extends InstanceWrapper {
         // FAKE
         if (!this.instance.HasProperty("_Gear")) this.instance.addProperty(new Property("_Gear", DataType.NonSerializable), 0n)
         if (!this.instance.HasProperty("_IsDynamicHead")) this.instance.addProperty(new Property("_IsDynamicHead", DataType.NonSerializable), false)
+        if (!this.instance.HasProperty("_SpawnEffect")) this.instance.addProperty(new Property("_SpawnEffect", DataType.NonSerializable), false)
 
         //many properties are missing because theyre not actually serialized, check for accessorydescriptions and bodypartdescriptions that are children
     }
@@ -260,6 +262,12 @@ export class HumanoidDescriptionWrapper extends InstanceWrapper {
         const gearSame = hasSameVal(self, other, "_Gear")
         if (!gearSame) {
             diffs.push("gear")
+        }
+
+        // SPAWNEFFECT
+        const spawnEffectSame = hasSameVal(self, other, "_SpawnEffect")
+        if (!spawnEffectSame) {
+            diffs.push("spawnEffect")
         }
 
         //ACCESSORIES
@@ -787,6 +795,11 @@ export class HumanoidDescriptionWrapper extends InstanceWrapper {
                             this.instance.setProperty("_Gear", asset.id)
                         }
                         break
+                    case "AvatarSpawnEffect":
+                        {
+                            this.instance.setProperty("_SpawnEffect", asset.id)
+                        }
+                        break
                     default:
                         warn(true, `Unsupported assetType: ${asset.assetType.name}`)
             }
@@ -1260,6 +1273,53 @@ export class HumanoidDescriptionWrapper extends InstanceWrapper {
     /**
      * @returns undefined on success
      */
+    private async _applySpawnEffect(humanoid: Instance): Promise<undefined | Response> {
+        const rig = humanoid.parent
+        if (!rig) {
+            return undefined
+        }
+
+        const hrp = rig.FindFirstChild("HumanoidRootPart")
+        if (!hrp) {
+            return undefined
+        }
+
+        const id = this.instance.Prop("_SpawnEffect") as bigint
+
+        if (id > 0) {
+            const rbx = await API.Asset.GetRBX(`rbxassetid://${id}`, undefined)
+            if (this.cancelApply) return undefined
+            if (rbx instanceof RBX) {
+                const dataModel = rbx.generateTree()
+                const folder = dataModel.GetChildren()[0]
+                if (folder && folder.className === "Folder") {
+                    const oldSpawnEffect = hrp.FindFirstChild("SpawnEffect")
+                    if (oldSpawnEffect) {
+                        oldSpawnEffect.Destroy()
+                    }
+
+                    folder.setProperty("Name", "SpawnEffect")
+                    folder.setParent(hrp)
+                } else {
+                    warn(false, `SpawnEffect asset does not exist or is invalid`)
+                }
+                dataModel.Destroy()
+            } else {
+                return rbx
+            }
+        } else {
+            const oldSpawnEffect = hrp.FindFirstChild("SpawnEffect")
+            if (oldSpawnEffect) {
+                oldSpawnEffect.Destroy()
+            }
+        }
+
+        return undefined
+    }
+
+    /**
+     * @returns undefined on success
+     */
     private async _applyGear(humanoid: Instance): Promise<undefined | Response> {
         if (!FLAGS.GEAR_ENABLED) return
 
@@ -1651,6 +1711,7 @@ export class HumanoidDescriptionWrapper extends InstanceWrapper {
         promises.push(this._applyAnimations(humanoid))
         promises.push(this._applyMakeup(humanoid))
         promises.push(this._applyGear(humanoid))
+        promises.push(this._applySpawnEffect(humanoid))
         
         const values = await Promise.all(promises)
         if (this.cancelApply) return undefined
@@ -1705,6 +1766,11 @@ export class HumanoidDescriptionWrapper extends InstanceWrapper {
             //gear
             if (diffs.includes("gear")) {
                 miniPromises.push(this._applyGear(humanoid))
+            }
+
+            //spawn effect
+            if (diffs.includes("spawnEffect")) {
+                miniPromises.push(this._applySpawnEffect(humanoid))
             }
 
             //clothing

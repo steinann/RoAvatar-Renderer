@@ -112,6 +112,20 @@ export const ParticleEmitterShapeInOut = {
 }
 
 /**@category DataModelEnum */
+export const ParticleEmitterShape = {
+    "Box": 0,
+    "Sphere": 1,
+    "Cylinder": 2,
+    "Disc": 3,
+}
+
+/**@category DataModelEnum */
+export const ParticleEmitterShapeStyle = {
+    "Volume": 0,
+    "Surface": 1,
+}
+
+/**@category DataModelEnum */
 export const MakeupType = {
     "Face": 0,
     "Lip": 1,
@@ -625,5 +639,7 @@ export const StringBufferProperties = [
     "parent",
     "preTransform",
     "transform",
-    "postTransform"
+    "postTransform",
+    "AttributesSerialize",
+    "Tags"
 ]

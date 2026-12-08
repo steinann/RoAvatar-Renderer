@@ -155,8 +155,9 @@ export const CategoryDictionary: { [K in string]: { [K in string]: { [K in strin
             "Climb": new SortInfo([new ItemSort(48)]),
             "Mood": new SortInfo([new ItemSort(AssetTypeNameToId.get("MoodAnimation") || 0)], "inventory"),
         },
-        "Profile": {
-            "Backgrounds": new SortInfo([new ItemSort(AssetTypeNameToId.get("AvatarBackground") || 0)])
+        "Special": {
+            "Background": new SortInfo([new ItemSort(AssetTypeNameToId.get("AvatarBackground") || 0)]),
+            "Spawn Effect": new SortInfo([new ItemSort(AssetTypeNameToId.get("AvatarSpawnEffect") || 0)]),
         }
     },
     "Marketplace": {},
@@ -230,8 +231,9 @@ export const CategoryDictionary: { [K in string]: { [K in string]: { [K in strin
             "Climb": new SortInfo([new ItemSort(48)]),
             "Mood": new SortInfo([new ItemSort(AssetTypeNameToId.get("MoodAnimation") || 0)]),
         },
-        "Profile": {
-            "Backgrounds": new SortInfo([new ItemSort(AssetTypeNameToId.get("AvatarBackground") || 0)])
+        "Special": {
+            "Background": new SortInfo([new ItemSort(AssetTypeNameToId.get("AvatarBackground") || 0)]),
+            "Spawn Effect": new SortInfo([new ItemSort(AssetTypeNameToId.get("AvatarSpawnEffect") || 0)]),
         }
     }
 }

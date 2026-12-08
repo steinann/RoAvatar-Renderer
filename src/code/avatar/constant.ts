@@ -19,15 +19,15 @@ export const AssetTypes = [
     "Avatar",
     "Head",
     "Face",
-    "Gear",
+    "Gear", //19
     "",
     "Badge",
     "GroupEmblem",
-    "",
+    "", //23
     "Animation",
     "Arms",
     "Legs",
-    "Torso",
+    "Torso", //27
     "RightArm",
     "LeftArm",
     "LeftLeg",
@@ -36,7 +36,7 @@ export const AssetTypes = [
     "YouTubeVideo",
     "GamePass",
     "App",
-    "",
+    "", //36
     "Code",
     "Plugin",
     "SolidModel",
@@ -49,19 +49,19 @@ export const AssetTypes = [
     "BackAccessory",
     "WaistAccessory",
     "ClimbAnimation",
-    "DeathAnimation",
+    "DeathAnimation", //49
     "FallAnimation",
     "IdleAnimation",
     "JumpAnimation",
     "RunAnimation",
     "SwimAnimation",
     "WalkAnimation",
-    "PoseAnimation",
-    "",
-    "",
+    "PoseAnimation", //56
+    "EarAccessory",
+    "EyeAccessory",
     "LocalizationTableManifest",
     "LocalizationTableTranslation",
-    "EmoteAnimation",
+    "EmoteAnimation", //61
     "Video",
     "TexturePack",
     "TShirtAccessory",
@@ -94,6 +94,10 @@ export const AssetTypes = [
     "VoxelFragment",
     "AvatarBackground",
     "TextDocument",
+    "Post",
+    "AnimatedImage",
+    "ComputeFunction",
+    "AvatarSpawnEffect" //97
 ]
 
 /** @category Outfit */
@@ -146,6 +150,8 @@ export const WearableAssetTypes = [
     "EarAccessory",
     "EyeAccessory",
     "DeathAnimation",
+
+    "AvatarSpawnEffect",
 ]
 
 /** @category Outfit */
@@ -215,6 +221,7 @@ export const MaxOneOfAssetTypes = [
     "DynamicHead",
     "EyebrowAccessory",
     "EyelashAccessory",
+    "AvatarSpawnEffect",
 ]
 
 /** @category Outfit */

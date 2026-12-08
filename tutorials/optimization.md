@@ -39,6 +39,9 @@ Here's a few:
 
 4. Layered clothing detail - if you haven't gotten workers working you can try adjusting the detail of layered clothing instead by using these flags (values shown are the defaults)
     - ```js
+        //this optimizes RBF solving by splitting a solve into multiple smaller patches BUT leads to issues in some scenarios (true by default)
+        FLAGS.RBF_PATCH_ENABLED = true
+        
         //amount of "deformation patches" that are used for layered clothing, multiple verts share the same deformation patch, layered clothing usually has (3000 vertices)
         FLAGS.RBF_PATCH_COUNT = 300
         //amount of nearby vertices each patch samples from

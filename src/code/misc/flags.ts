@@ -81,6 +81,10 @@ export const FLAGS: {
     RBF_PATCH_DETAIL_SAMPLES: number,
     /**amount of far-away vertices (importants) each patch samples from, this is done so that the overall mesh shape is preserved */
     RBF_PATCH_SHAPE_SAMPLES: number,
+    /**when enabled makes RBF solving faster by splitting the solve into multiple smaller matrices BUT slightly worse results */
+    RBF_PATCH_ENABLED: boolean,
+    /**determines the solver used by RBF to solve the A matrix, their speed difference is like so llt > ldlt > gaussian, although ldlt uses a different kernel so slightly different results*/
+    RBF_SOLVER: "llt" | "ldlt" | "gaussian",
 
     /**forces vertex color to be white when false */
     USE_VERTEX_COLOR: boolean
@@ -199,6 +203,8 @@ export const FLAGS: {
     RBF_PATCH_COUNT: 300, //amount of "deformation patches" that are used for layered clothing, multiple verts share the same deformation patch, layered clothing usually has (3000 vertices)
     RBF_PATCH_DETAIL_SAMPLES: 32, //amount of nearby vertices each patch samples from
     RBF_PATCH_SHAPE_SAMPLES: 32, //amount of far-away vertices (importants) each patch samples from, this is done so that the overall mesh shape is preserved
+    RBF_PATCH_ENABLED: true,
+    RBF_SOLVER: "llt", //fastest solver
 
     //general rendering
     USE_VERTEX_COLOR: true,

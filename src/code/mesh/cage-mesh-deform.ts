@@ -30,9 +30,12 @@ export class RBFDeformerPatch {
     nearestPatch?: Uint16Array //nearest patch for each vert in mesh
     neighborIndices?: Uint16Array[]
     weights?: Float32Array[]
+    patchKernelRadii?: Float32Array
 
     K: number   // neighbors per patch
     patchCount: number    // how many patches you want
+    patchEnabled: boolean
+    solver: "llt" | "ldlt" | "gaussian"
     epsilon: number = 1e-6; // avoid matrix from being singular
     affectBones: boolean = true
 
@@ -54,6 +57,8 @@ export class RBFDeformerPatch {
         time(`RBFDeformerPatch.constructor.${this.id}`);
         this.mesh = mesh
         this.K = detailsCount
+        this.patchEnabled = FLAGS.RBF_PATCH_ENABLED
+        this.solver = FLAGS.RBF_SOLVER
 
         this.meshVerts = new Float32Array(mesh.coreMesh.numverts * 3)
         for (let i = 0; i < mesh.coreMesh.numverts; i++) {
@@ -166,10 +171,10 @@ export class RBFDeformerPatch {
         API.Misc.startCurrentlyLoadingAssets(loadingLabel)
 
         try {
-            const [neighborIndicesBuf, weightsBuf, nearestPatchBuf] = (await awaitTimeoutThrows(WorkerPool.instance.work("RBFDeformerSolveAsync",
-            [this.patchCount, this.K, this.epsilon, this.importantIndices.buffer, this.refVerts.buffer, this.distVerts.buffer, this.meshVerts.buffer, this.meshBones.buffer],
+            const [neighborIndicesBuf, weightsBuf, nearestPatchBuf, patchKernelRadiiBuf] = (await awaitTimeoutThrows(WorkerPool.instance.work("RBFDeformerSolveAsync",
+            [this.patchEnabled, this.patchCount, this.K, this.epsilon, this.importantIndices.buffer, this.refVerts.buffer, this.distVerts.buffer, this.meshVerts.buffer, this.meshBones.buffer, this.solver],
             [this.importantIndices.buffer, /*this.refVerts.buffer,*/ this.distVerts.buffer, this.meshVerts.buffer, this.meshBones.buffer]
-            ))) as [ArrayBuffer[], ArrayBuffer[], ArrayBuffer]
+            ))) as [ArrayBuffer[], ArrayBuffer[], ArrayBuffer, ArrayBuffer]
 
             time(`RBFDeformerPatch.solveAsync.unpack.${this.id}`)
             this.neighborIndices = neighborIndicesBuf.map(a => {
@@ -181,6 +186,7 @@ export class RBFDeformerPatch {
             })
 
             this.nearestPatch = new Uint16Array(nearestPatchBuf)
+            this.patchKernelRadii = new Float32Array(patchKernelRadiiBuf)
             timeEnd(`RBFDeformerPatch.solveAsync.unpack.${this.id}`)
         } catch (e) {
             error(true, "RBFDeformerPatch.solveAsync() failed", e)
@@ -227,7 +233,7 @@ export class RBFDeformerPatch {
             //const refP: Vec3 = [this.refVerts[j*3 + 0], this.refVerts[j*3 + 1], this.refVerts[j*3 + 2]]
             //const r = distance(vec, refP)
             const r = Math.sqrt(Math.pow(vec[0] - this.refVerts[j*3 + 0], 2) + Math.pow(vec[1] - this.refVerts[j*3 + 1], 2) + Math.pow(vec[2] - this.refVerts[j*3 + 2], 2))
-            const phi = r // kernel
+            const phi = this.solver === "llt" ? 1 - r / this.patchKernelRadii![idx] : r
 
             dx += phi * weights[i*3 + 0]
             dy += phi * weights[i*3 + 1]

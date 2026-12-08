@@ -6,7 +6,7 @@ import type { Instance } from "../rblx/rbx";
  * 
  * @category Rig
  */
-export function PlaySpawnEffect(rig: Instance) {
+export function PlaySpawnEffect(rig: Instance, ignoreEmit: boolean = true) {
     const hrp = rig.FindFirstChild("HumanoidRootPart")
     if (!hrp) return
 
@@ -15,13 +15,18 @@ export function PlaySpawnEffect(rig: Instance) {
 
     for (const child of spawnEffect.GetDescendants()) {
         if (child.IsA("ParticleEmitter")) {
-            const emit = child.GetAttribute("Emit")
-            const emitNum = Number(emit)
+            if (!ignoreEmit) {
+                const emit = child.GetAttribute("Emit")
+                const emitNum = Number(emit)
 
-            if (!isNaN(emitNum)) {
-                const childW = child.w as ParticleEmitterWrapper
+                if (!isNaN(emitNum)) {
+                    const childW = child.w as ParticleEmitterWrapper
 
-                childW.Emit(Math.min(emitNum, 1000))
+                    childW.Emit(Math.min(emitNum, 1000))
+                }
+            } else {
+                child.setProperty("Enabled", true)
+                setTimeout(() => child.setProperty("Enabled", false), 250)
             }
         }
     }
